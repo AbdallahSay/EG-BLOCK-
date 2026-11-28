@@ -13,6 +13,7 @@ import { items, settings, codes } from './schema';
 interface BaseItem { code: string; name: string; groupName: string; priceUnit: PriceUnit; piecesPerPallet?: number; notes?: string }
 
 const INFERRED = 'الوحدة مستنتجة من ملف Excel';
+const CURB = 'الوحدة غير مذكورة في ملف Excel (الكميات أعداد صحيحة) — تحتاج تأكيد من فاتورة المورد. صنف مشترى ويعاد بيعه';
 
 export const BASE_ITEMS: BaseItem[] = [
   // Products sold — price per thousand pieces.
@@ -37,12 +38,15 @@ export const BASE_ITEMS: BaseItem[] = [
   { code: 'IL-H8', name: 'انترلوك سداسى 8 سم', groupName: 'انترلوك', priceUnit: 'm2' },
   { code: 'IL-H6', name: 'انترلوك سداسي 6 سم', groupName: 'انترلوك', priceUnit: 'm2' },
   { code: 'IL-I-16-20-8', name: 'انترلوك حرف I مقاس 16×20×8 لون رمادى', groupName: 'انترلوك', priceUnit: 'm2' },
-  // Curbs and lintels — sold as single units in the file (price ÷ 1000 per unit).
-  { code: 'K-S', name: 'بلدورة صغيرة', groupName: 'بلدورة', priceUnit: 'piece', notes: INFERRED },
-  { code: 'K-M', name: 'بلدورة وسط', groupName: 'بلدورة', priceUnit: 'piece', notes: INFERRED },
-  { code: 'K-G', name: 'بلدورة جناين', groupName: 'بلدورة', priceUnit: 'piece', notes: INFERRED },
-  { code: 'K-A', name: 'بلدورة عجالي', groupName: 'بلدورة', priceUnit: 'piece', notes: INFERRED },
-  { code: 'L-1', name: 'عتب', groupName: 'عتب', priceUnit: 'piece', notes: INFERRED },
+  // Curbs and lintels: bought from other factories and resold, often on the same load.
+  // Lintels are counted by piece (each purchase line states the piece length: متر، 170 سم، مترين).
+  // Curbs: the file never states the unit; quantities are whole counts, equal on the purchase and the
+  // sale of the same load. Counted as pieces until the supplier's invoice confirms it.
+  { code: 'K-S', name: 'بلدورة صغيرة', groupName: 'بلدورة', priceUnit: 'piece', notes: CURB },
+  { code: 'K-M', name: 'بلدورة وسط', groupName: 'بلدورة', priceUnit: 'piece', notes: CURB },
+  { code: 'K-G', name: 'بلدورة جناين', groupName: 'بلدورة', priceUnit: 'piece', notes: CURB },
+  { code: 'K-A', name: 'بلدورة عجالي', groupName: 'بلدورة', priceUnit: 'piece', notes: CURB },
+  { code: 'L-1', name: 'عتب', groupName: 'عتب', priceUnit: 'piece', notes: 'بالقطعة: سطور الشراء تذكر طول كل قطعة. صنف مشترى ويعاد بيعه' },
   // Raw materials and services bought.
   { code: 'RM-CEM', name: 'اسمنت', groupName: 'اسمنت', priceUnit: 'ton', notes: INFERRED },
   { code: 'RM-CEM-BAG', name: 'اسمنت شكاير', groupName: 'اسمنت', priceUnit: 'ton', notes: INFERRED },
