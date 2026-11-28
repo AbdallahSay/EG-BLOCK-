@@ -1,0 +1,13 @@
+{
+  "name": "eg-block",
+  "private": true,
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "test": "npm run test -w @egblock/engine && npm run test -w @egblock/server",
+    "dev:server": "npm run dev -w @egblock/server",
+    "dev:web": "npm run dev -w @egblock/web",
+    "db:migrate": "npm run db:migrate -w @egblock/server",
+    "db:seed": "npm run db:seed -w @egblock/server",
+    "typecheck": "tsc -p packages/engine && tsc -p packages/server && tsc -p packages/web"
+  }
+}
