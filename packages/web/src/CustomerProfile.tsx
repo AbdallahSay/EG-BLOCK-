@@ -117,7 +117,6 @@ export function CustomerProfile({ customerId }: { customerId: string | null }) {
     { label: `غير المفوتر (${formatBp(t.unbilledBp)})`, value: formatMoney(t.unbilledValue), warn: prof.orders.some((o) => o.summary.alerts.some((a) => a.code === 'UNBILLED_THRESHOLD')) },
     { label: 'المتبقي للتوريد', value: formatMoney(t.remainingValue) },
     { label: 'أوامر عليها تنبيه', value: String(t.alertOrders), warn: t.alertOrders > 0 },
-    { label: 'آخر توريد', value: prof.lastDelivery ? formatArabicDate(prof.lastDelivery) : '—', text: true },
   ];
   const c = prof.customer;
   const shownProjects = prof.projects.filter((p) => PCOLS.every((col) => passes(col.text(p), col.num ? col.num(p) : null, colF[col.key] ?? '')));
