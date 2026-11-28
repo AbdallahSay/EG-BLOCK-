@@ -3,8 +3,11 @@
  *  1. Every customer/project delivery is linked to a supply order.
  *  2. Remaining quantity is tracked per item.
  *  3. Alert when the delivered-but-not-invoiced value reaches 30% of the order value.
- *  4. The unit price is fixed for the life of the order; any price difference raises an alert.
- *  5. Delivering more than ordered is allowed with a warning and a mandatory reason.
+ *  4. Each delivery is compared with the order price; any difference raises an alert.
+ *     The order price itself stays editable.
+ *  5. Delivering more than ordered, or an item outside the order, raises an alert.
+ *  All alerts are warnings only: nothing is blocked and no reason is mandatory
+ *  (a reason can still be recorded).
  *
  * All amounts are integers (see money.ts). The functions here are pure.
  */
@@ -48,7 +51,7 @@ export interface Alert {
   code: AlertCode;
   itemId?: string;
   message: string;
-  /** True when the user must type a reason to proceed. */
+  /** Reserved: all current rules are warnings only, so this is always false. */
   reasonRequired: boolean;
 }
 
@@ -145,12 +148,12 @@ export function computeOrderStatus(
 
     if (!line && ds.length > 0) {
       alerts.push({
-        code: 'ITEM_NOT_IN_ORDER', itemId, reasonRequired: true,
+        code: 'ITEM_NOT_IN_ORDER', itemId, reasonRequired: false,
         message: `تم توريد ${name} وهو غير موجود في أمر التوريد`,
       });
     } else if (overQty > 0) {
       alerts.push({
-        code: 'OVER_DELIVERY', itemId, reasonRequired: true,
+        code: 'OVER_DELIVERY', itemId, reasonRequired: false,
         message: `توريد زائد في ${name}: ${formatQty(overQty)} فوق الكمية المطلوبة`,
       });
     }
@@ -214,8 +217,7 @@ export interface DeliveryCheck {
 
 /**
  * Checks a proposed delivery against the order before it is saved.
- * Nothing is blocked: the caller shows the warnings and, when reasonRequired,
- * must collect a reason before saving.
+ * Nothing is blocked: the caller shows the warnings; a reason is optional.
  */
 export function checkDelivery(
   lines: readonly OrderLineInput[],
@@ -233,7 +235,7 @@ export function checkDelivery(
 
   if (!line) {
     alerts.push({
-      code: 'ITEM_NOT_IN_ORDER', itemId: proposed.itemId, reasonRequired: true,
+      code: 'ITEM_NOT_IN_ORDER', itemId: proposed.itemId, reasonRequired: false,
       message: `${name} غير موجود في أمر التوريد`,
     });
   } else {
@@ -241,7 +243,7 @@ export function checkDelivery(
     const next = after.lines.find((s) => s.itemId === proposed.itemId)!;
     if (next.overQty > prev.overQty) {
       alerts.push({
-        code: 'OVER_DELIVERY', itemId: proposed.itemId, reasonRequired: true,
+        code: 'OVER_DELIVERY', itemId: proposed.itemId, reasonRequired: false,
         message: `توريد زائد: المتبقي ${formatQty(prev.remainingQty)} والمطلوب توريده ${formatQty(proposed.qty)}`,
       });
     }
@@ -258,7 +260,3 @@ export function checkDelivery(
   return { alerts, reasonRequired: alerts.some((a) => a.reasonRequired), after };
 }
 
-/** The order price is fixed once goods have been delivered against the line. */
-export function canChangeLinePrice(deliveriesOnLine: number): boolean {
-  return deliveriesOnLine === 0;
-}

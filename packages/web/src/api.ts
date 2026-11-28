@@ -14,7 +14,7 @@ export interface OrderRow {
   projectId: string; projectName: string; location: string; customerRef: string; statement: string;
   notes: string; closed: boolean; lineCount: number; summary: Summary;
 }
-export interface OrderLine { id: string; orderId: string; itemId: string; qty: number; unitPrice: number; deliveryCount: number; priceLocked: boolean }
+export interface OrderLine { id: string; orderId: string; itemId: string; qty: number; unitPrice: number; deliveryCount: number }
 export interface LineStatus {
   itemId: string; inOrder: boolean; orderedQty: number; unitPrice: number; orderedValue: number;
   deliveredQty: number; deliveredValue: number; remainingQty: number; remainingValue: number; overQty: number;

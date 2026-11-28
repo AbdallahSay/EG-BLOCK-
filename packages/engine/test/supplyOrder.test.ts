@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeOrderStatus, checkDelivery, validateOrderLines, canChangeLinePrice, type OrderLineInput } from '../src';
+import { computeOrderStatus, checkDelivery, validateOrderLines, type OrderLineInput } from '../src';
 
 // Quantities in thousandths of the pricing unit, prices in piasters.
 const BLOCK = 'block-20';
@@ -119,12 +119,12 @@ describe('checkDelivery', () => {
     expect(c.after.lines[0].remainingQty).toBe(90_000);
   });
 
-  it('requires a reason for over-delivery', () => {
+  it('warns on over-delivery without requiring a reason', () => {
     const c = checkDelivery(lines, [{ itemId: SOLID, qty: 49_000, unitPrice: 200_000 }], [], {
       itemId: SOLID, qty: 2_000, unitPrice: 200_000,
     });
     expect(c.alerts.map((a) => a.code)).toEqual(['OVER_DELIVERY']);
-    expect(c.reasonRequired).toBe(true);
+    expect(c.reasonRequired).toBe(false);
   });
 
   it('warns on price difference without requiring a reason', () => {
@@ -133,10 +133,10 @@ describe('checkDelivery', () => {
     expect(c.reasonRequired).toBe(false);
   });
 
-  it('requires a reason for an item not in the order', () => {
+  it('warns on an item not in the order without requiring a reason', () => {
     const c = checkDelivery(lines, [], [], { itemId: 'interlock', qty: 1_000, unitPrice: 10_000 });
     expect(c.alerts[0].code).toBe('ITEM_NOT_IN_ORDER');
-    expect(c.reasonRequired).toBe(true);
+    expect(c.reasonRequired).toBe(false);
   });
 
   it('warns when the delivery pushes unbilled to 30%', () => {
@@ -147,7 +147,7 @@ describe('checkDelivery', () => {
   });
 });
 
-describe('validation and price lock', () => {
+describe('validation', () => {
   it('validates lines', () => {
     const errors = validateOrderLines([
       { itemId: BLOCK, qty: 0, unitPrice: 100 },
@@ -155,9 +155,5 @@ describe('validation and price lock', () => {
       { itemId: '', qty: 1, unitPrice: 1 },
     ]);
     expect(errors.map((e) => `${e.index}:${e.field}`)).toEqual(['0:qty', '1:itemId', '1:unitPrice', '2:itemId']);
-  });
-  it('locks the price after the first delivery', () => {
-    expect(canChangeLinePrice(0)).toBe(true);
-    expect(canChangeLinePrice(1)).toBe(false);
   });
 });

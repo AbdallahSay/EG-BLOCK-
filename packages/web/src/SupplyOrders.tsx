@@ -336,7 +336,7 @@ export function SupplyOrders() {
               <thead>
                 <tr>
                   <th>الصنف</th><th className="w-unit">الوحدة</th><th className="w-qty">الكمية المطلوبة</th>
-                  <th className="w-money">سعر الوحدة (ثابت)</th><th className="w-money">القيمة</th>
+                  <th className="w-money">سعر الوحدة</th><th className="w-money">القيمة</th>
                   <th className="w-qty">المورد</th><th className="w-qty">المتبقي</th><th className="w-qty">≈ بالتات متبقية</th>
                   <th className="w-pct">% التوريد</th><th className="w-money">المفوتر</th><th className="w-money">غير المفوتر</th>
                   <th className="w-mark"> </th><th className="w-x"> </th>
@@ -362,8 +362,8 @@ export function SupplyOrders() {
                       <td className="ro muted">{unitLabel(item)}</td>
                       <td>{line ? <Cell numeric value={qtyIn(line.qty)} onCommit={(v) => patchLine(line.id, { qty: v })} /> : <span className="cell-ro">—</span>}</td>
                       <td>{line
-                        ? <Cell numeric value={moneyIn(line.unitPrice)} disabled={line.priceLocked}
-                            title={line.priceLocked ? 'السعر ثابت طول الأمر بعد أول توريد' : undefined}
+                        ? <Cell numeric value={moneyIn(line.unitPrice)}
+                            title={line.deliveryCount > 0 ? 'تعديل السعر يظهر تنبيه فرق على التوريدات السابقة بالسعر القديم' : undefined}
                             onCommit={(v) => patchLine(line.id, { unitPrice: v })} />
                         : <span className="cell-ro">—</span>}
                       </td>

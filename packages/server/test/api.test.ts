@@ -55,13 +55,11 @@ describe('supply order API', () => {
     expect(res.statusCode).toBe(422);
   });
 
-  it('requires a reason for over-delivery and saves it when given', async () => {
+  it('saves an over-delivery with a warning and no mandatory reason', async () => {
     const payload = { orderId, itemId: itemB, deliveryDate: '2026-11-28', qty: '51', unitPrice: '2000', permitNo: 'P-1' };
-    const noReason = await app.inject({ method: 'POST', url: '/api/deliveries', payload });
-    expect(noReason.statusCode).toBe(422);
-    expect(noReason.json().details.alerts[0].code).toBe('OVER_DELIVERY');
-    const ok = await app.inject({ method: 'POST', url: '/api/deliveries', payload: { ...payload, reason: 'طلب العميل' } });
-    expect(ok.statusCode).toBe(201);
+    const res = await app.inject({ method: 'POST', url: '/api/deliveries', payload });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().alerts[0].code).toBe('OVER_DELIVERY');
   });
 
   it('rejects a repeated paper permit number', async () => {
@@ -69,15 +67,18 @@ describe('supply order API', () => {
     expect(res.statusCode).toBe(409);
   });
 
-  it('warns on price difference and locks the price after delivery', async () => {
+  it('warns on price difference and keeps the order price editable', async () => {
     const check = (await app.inject({ method: 'POST', url: `/api/supply-orders/${orderId}/check-delivery`, payload: { itemId: itemA, qty: '1', unitPrice: '3100' } })).json();
     expect(check.alerts.map((a: { code: string }) => a.code)).toContain('PRICE_DIFF');
     expect(check.reasonRequired).toBe(false);
     const detail = (await app.inject({ url: `/api/supply-orders/${orderId}` })).json();
     const lineB = detail.lines.find((l: { itemId: string }) => l.itemId === itemB);
-    expect(lineB.priceLocked).toBe(true);
+    expect(lineB.deliveryCount).toBe(1);
     const res = await app.inject({ method: 'PATCH', url: `/api/supply-orders/${orderId}/lines/${lineB.id}`, payload: { unitPrice: '2100' } });
-    expect(res.statusCode).toBe(409);
+    expect(res.statusCode).toBe(200);
+    const after = (await app.inject({ url: `/api/supply-orders/${orderId}` })).json();
+    expect(after.status.alerts.map((a: { code: string }) => a.code)).toContain('PRICE_DIFF');
+    await app.inject({ method: 'PATCH', url: `/api/supply-orders/${orderId}/lines/${lineB.id}`, payload: { unitPrice: '2000' } });
     const qtyOk = await app.inject({ method: 'PATCH', url: `/api/supply-orders/${orderId}/lines/${lineB.id}`, payload: { qty: '60' } });
     expect(qtyOk.statusCode).toBe(200);
   });

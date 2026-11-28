@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, ilike, inArray, or, sql as dsql, count } from 'drizzle-orm';
 import {
-  computeOrderStatus, checkDelivery, validateOrderLines, canChangeLinePrice, parseQty, parseMoney,
+  computeOrderStatus, checkDelivery, validateOrderLines, parseQty, parseMoney,
   DEFAULT_POLICY, type SupplyOrderPolicy, type OrderStatus,
 } from '@egblock/engine';
 import type { Db } from './db/client';
@@ -168,7 +168,6 @@ export function createService(db: Db) {
         lines: lines.map((l) => ({
           ...l,
           deliveryCount: dels.filter((d) => d.itemId === l.itemId).length,
-          priceLocked: !canChangeLinePrice(dels.filter((d) => d.itemId === l.itemId).length),
         })),
         deliveries: dels,
         invoices: invs,
@@ -223,7 +222,6 @@ export function createService(db: Db) {
         unitPrice: input.unitPrice !== undefined ? parseMoney(input.unitPrice) : line.unitPrice,
       };
       if (next.qty === null || next.unitPrice === null) throw new AppError(422, 'قيمة غير صحيحة');
-      if (n > 0 && next.unitPrice !== line.unitPrice) throw new AppError(409, 'السعر ثابت طول الأمر: تم التوريد على هذا الصنف');
       if (n > 0 && next.itemId !== line.itemId) throw new AppError(409, 'لا يمكن تغيير الصنف بعد التوريد عليه');
       const others = await db.select().from(supplyOrderLines).where(eq(supplyOrderLines.orderId, orderId));
       const errors = validateOrderLines(others.map((o) => (o.id === lineId ? { ...o, ...next } : o)) as never);
@@ -263,9 +261,6 @@ export function createService(db: Db) {
       permitNo?: string; reason?: string;
     }) {
       const check = await this.checkDelivery(input.orderId, input);
-      if (check.reasonRequired && !input.reason?.trim()) {
-        throw new AppError(422, 'اكتب السبب', { alerts: check.alerts, reasonRequired: true });
-      }
       const [row] = await db.insert(deliveries).values({
         orderId: input.orderId, itemId: input.itemId, deliveryDate: input.deliveryDate,
         qty: parseQty(input.qty)!, unitPrice: parseMoney(input.unitPrice)!,
