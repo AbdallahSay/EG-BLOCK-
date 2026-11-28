@@ -6,6 +6,7 @@ import { Cell } from './grid/Cell';
 import { DateCell } from './grid/DateCell';
 import { Combo } from './grid/Combo';
 import { focusFirst } from './grid/nav';
+import { ZoomControl } from './ui/Zoom';
 
 const todayIso = () => {
   const d = new Date();
@@ -234,6 +235,7 @@ export function SupplyOrders() {
             <button key={f} className={filter === f ? 'on' : ''} onClick={() => { setFilter(f); setPage(1); }}>{label}</button>
           ))}
         </nav>
+        <ZoomControl />
       </header>
 
       <KpiBar k={kpis} />
