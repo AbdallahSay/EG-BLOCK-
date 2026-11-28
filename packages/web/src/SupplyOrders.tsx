@@ -1,38 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { formatMoney, formatQty, formatBp, formatArabicDate, parseQty, parseMoney, lineValue, type Alert } from '@egblock/engine';
+import { formatMoney, formatQty, formatBp, formatArabicDate, parseQty, parseMoney, lineValue, UNIT_LABELS, type Alert } from '@egblock/engine';
 import { api, ApiError, type Lookups, type OrderRow, type OrderDetail, type Item, type Kpis } from './api';
-import { matches } from './text';
 import { Cell } from './grid/Cell';
 import { DateCell } from './grid/DateCell';
 import { Combo } from './grid/Combo';
 import { focusFirst } from './grid/nav';
+import { todayIso, Mark, passes } from './ui/common';
 import { ZoomControl } from './ui/Zoom';
 
-const todayIso = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
-const unitLabel = (i?: Item) => (i?.priceUnit === 'm2' ? 'م²' : 'ألف قطعة');
+const unitLabel = (i?: Item) => (i ? UNIT_LABELS[i.priceUnit] : '');
 const qtyIn = (milli: number) => formatQty(milli).replace(/,/g, '');
 const moneyIn = (p: number) => formatMoney(p).replace(/,/g, '');
-
-function Mark({ alerts }: { alerts: Alert[] }) {
-  if (alerts.length === 0) return <span className="mark ok" title="لا توجد ملاحظات">✓</span>;
-  return <span className="mark warn" title={alerts.map((a) => a.message).join('\n')}>!</span>;
-}
-
-/** Column filter: plain text matches the shown value; ">1000" / "<1000" compare numbers. */
-function passes(shown: string, raw: number | null, f: string): boolean {
-  const t = f.trim();
-  if (!t) return true;
-  const m = /^([<>]=?)\s*([\d.,٠-٩]+)$/.exec(t);
-  if (m && raw !== null) {
-    const v = parseMoney(m[2]);
-    if (v === null) return true;
-    return m[1] === '>' ? raw > v : m[1] === '>=' ? raw >= v : m[1] === '<' ? raw < v : raw <= v;
-  }
-  return matches(shown, t) || shown.replace(/,/g, '').includes(t.replace(/,/g, ''));
-}
 
 type Col = { key: string; text: (r: OrderRow) => string; num?: (r: OrderRow) => number };
 const COLS: Col[] = [
@@ -85,15 +63,15 @@ const emptyOrderDraft = (today: string) => ({
   location: '', customerRef: '', statement: '', notes: '', pricesIncludeVat: false,
 });
 
-export function SupplyOrders() {
+export function SupplyOrders({ initialOrderId = null }: { initialOrderId?: string | null } = {}) {
   const today = useMemo(todayIso, []);
   const [lk, setLk] = useState<Lookups | null>(null);
   const [rows, setRows] = useState<OrderRow[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [q, setQ] = useState('');
-  const [filter, setFilter] = useState<Filter>('open');
-  const [selected, setSelected] = useState<string | null>(null);
+  const [filter, setFilter] = useState<Filter>(initialOrderId ? 'all' : 'open');
+  const [selected, setSelected] = useState<string | null>(initialOrderId);
   const [detail, setDetail] = useState<OrderDetail | null>(null);
   const [draft, setDraft] = useState(() => emptyOrderDraft(today));
   const [lineDraft, setLineDraft] = useState({ itemId: null as string | null, qty: '', unitPrice: '' });
@@ -228,7 +206,7 @@ export function SupplyOrders() {
   return (
     <div className="page">
       <header className="topbar">
-        <div className="brand"><b>EG BLOCK</b><span>أوامر التوريد</span></div>
+        <h1 className="title">أوامر التوريد</h1>
         <input className="search" placeholder="بحث: عميل، مشروع، مكان، رقم أمر…" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} />
         <nav className="filters">
           {FILTERS.map(([f, label]) => (

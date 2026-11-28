@@ -10,20 +10,22 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
     "db:seed:demo": "tsx src/db/seed-demo.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "import:codes": "tsx src/db/import-codes.ts"
   },
   "dependencies": {
     "@egblock/engine": "0.1.0",
     "drizzle-orm": "^0.45.0",
+    "exceljs": "^4.4.0",
     "fastify": "^5.6.0",
     "postgres": "^3.4.7",
     "zod": "^3.25.0"
   },
   "devDependencies": {
+    "@types/node": "^22.0.0",
     "drizzle-kit": "^0.31.0",
     "tsx": "^4.20.0",
     "typescript": "^5.6.3",
-    "vitest": "^3.2.4",
-    "@types/node": "^22.0.0"
+    "vitest": "^3.2.4"
   }
 }

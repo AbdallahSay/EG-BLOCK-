@@ -8,13 +8,24 @@ import {
  *  - money columns: piasters.
  */
 
-export const priceUnit = pgEnum('price_unit', ['thousand_pieces', 'm2']);
+export const priceUnit = pgEnum('price_unit', ['thousand_pieces', 'm2', 'm3', 'ton', 'piece', 'trip']);
 
+/**
+ * name_key columns hold the unified form of the name (engine nameKey): two names with the same
+ * key are the same code, so "بنك اهلى" and "بنك اهلى " cannot both exist.
+ */
 export const customers = pgTable('customers', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
+  nameKey: text('name_key').notNull(),
+  phone1: text('phone1'),
+  phone2: text('phone2'),
+  /** المسئول — the salesperson following the customer. */
+  rep: text('rep').notNull().default(''),
+  notes: text('notes').notNull().default(''),
+  active: boolean('active').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [uniqueIndex('customers_name_uq').on(t.name)]);
+}, (t) => [uniqueIndex('customers_name_key_uq').on(t.nameKey)]);
 
 export const projects = pgTable('projects', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -22,6 +33,8 @@ export const projects = pgTable('projects', {
   name: text('name').notNull(),
   /** المكان / الوجهة */
   location: text('location').notNull().default(''),
+  notes: text('notes').notNull().default(''),
+  active: boolean('active').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex('projects_customer_name_uq').on(t.customerId, t.name)]);
 
@@ -29,10 +42,14 @@ export const items = pgTable('items', {
   id: uuid('id').primaryKey().defaultRandom(),
   code: text('code').notNull(),
   name: text('name').notNull(),
+  nameKey: text('name_key').notNull(),
+  /** مجموعة الأصناف (مصمت، بلوك، انترلوك، اسمنت، ...). */
+  groupName: text('group_name').notNull().default(''),
   priceUnit: priceUnit('price_unit').notNull(),
   piecesPerPallet: integer('pieces_per_pallet'),
+  notes: text('notes').notNull().default(''),
   active: boolean('active').notNull().default(true),
-}, (t) => [uniqueIndex('items_code_uq').on(t.code)]);
+}, (t) => [uniqueIndex('items_code_uq').on(t.code), uniqueIndex('items_name_key_uq').on(t.nameKey)]);
 
 export const supplyOrders = pgTable('supply_orders', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -109,3 +126,51 @@ export const settings = pgTable('settings', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
 });
+
+/** Kinds of simple codes kept in the codes sheet, besides customers and items. */
+export const codeKind = pgEnum('code_kind', ['supplier', 'cash', 'account', 'rep', 'place', 'driver']);
+
+/**
+ * The rest of the codes sheet: suppliers, cash boxes and banks, accounts (expenses, advances,
+ * custody), salespeople, places and drivers.
+ */
+export const codes = pgTable('codes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  kind: codeKind('kind').notNull(),
+  name: text('name').notNull(),
+  nameKey: text('name_key').notNull(),
+  /** Supplier category, cash type (خزينة / بنك) or account direction (مصروفات / سلف / عهد). */
+  groupName: text('group_name').notNull().default(''),
+  phone1: text('phone1'),
+  phone2: text('phone2'),
+  notes: text('notes').notNull().default(''),
+  active: boolean('active').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex('codes_kind_name_key_uq').on(t.kind, t.nameKey), index('codes_kind_idx').on(t.kind)]);
+
+/**
+ * Old spellings kept after merging two codes, so the merged-away name still finds the
+ * remaining code (when typing or importing).
+ */
+export const nameAliases = pgTable('name_aliases', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** customer | item | one of code_kind */
+  kind: text('kind').notNull(),
+  aliasKey: text('alias_key').notNull(),
+  alias: text('alias').notNull(),
+  targetId: uuid('target_id').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex('name_aliases_kind_key_uq').on(t.kind, t.aliasKey)]);
+
+/** Contact people and numbers for a customer, optionally for one of its projects. */
+export const contacts = pgTable('contacts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  customerId: uuid('customer_id').notNull().references(() => customers.id),
+  projectId: uuid('project_id').references(() => projects.id),
+  name: text('name').notNull().default(''),
+  /** الصفة: مهندس الموقع، المحاسب، المالك ... */
+  role: text('role').notNull().default(''),
+  phone: text('phone').notNull().default(''),
+  notes: text('notes').notNull().default(''),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('contacts_customer_idx').on(t.customerId), index('contacts_project_idx').on(t.projectId)]);

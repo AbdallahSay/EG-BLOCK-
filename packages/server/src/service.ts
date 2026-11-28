@@ -1,10 +1,10 @@
 import { and, asc, desc, eq, ilike, inArray, or, sql as dsql, count } from 'drizzle-orm';
 import {
   computeOrderStatus, checkDelivery, validateOrderLines, parseQty, parseMoney,
-  DEFAULT_POLICY, type SupplyOrderPolicy, type OrderStatus,
+  DEFAULT_POLICY, type SupplyOrderPolicy, type OrderStatus, nameKey, cleanName,
 } from '@egblock/engine';
 import type { Db } from './db/client';
-import { customers, projects, items, supplyOrders, supplyOrderLines, deliveries, invoiceLines, settings } from './db/schema';
+import { customers, projects, items, supplyOrders, supplyOrderLines, deliveries, invoiceLines, settings, nameAliases } from './db/schema';
 
 export class AppError extends Error {
   constructor(public status: number, message: string, public details?: unknown) {
@@ -77,26 +77,48 @@ export function createService(db: Db) {
       return { customers: c, projects: p, items: i, policy: await policy() };
     },
 
+    /** Returns the existing customer when the name is already there under any spelling. */
     async createCustomer(name: string) {
-      const n = name.trim();
-      if (!n) throw new AppError(422, 'اسم العميل مطلوب');
-      const existing = await db.query.customers.findFirst({ where: eq(customers.name, n) });
+      const n = cleanName(name);
+      const key = nameKey(n);
+      if (!key) throw new AppError(422, 'اسم العميل مطلوب');
+      const existing = await db.query.customers.findFirst({ where: eq(customers.nameKey, key) });
       if (existing) return existing;
-      const [row] = await db.insert(customers).values({ name: n }).returning();
+      const alias = await db.query.nameAliases.findFirst({ where: and(eq(nameAliases.kind, 'customer'), eq(nameAliases.aliasKey, key)) });
+      if (alias) {
+        const target = await db.query.customers.findFirst({ where: eq(customers.id, alias.targetId) });
+        if (target) return target;
+      }
+      const [row] = await db.insert(customers).values({ name: n, nameKey: key }).returning();
       return row;
     },
 
-    async createProject(customerId: string, name: string, location: string) {
-      const n = name.trim();
+    async createProject(customerId: string, name: string, location: string, notes = '') {
+      const n = cleanName(name);
       if (!n) throw new AppError(422, 'اسم المشروع مطلوب');
-      const existing = await db.query.projects.findFirst({ where: and(eq(projects.customerId, customerId), eq(projects.name, n)) });
+      const siblings = await db.select().from(projects).where(eq(projects.customerId, customerId));
+      const existing = siblings.find((p) => nameKey(p.name) === nameKey(n));
       if (existing) return existing;
-      const [row] = await db.insert(projects).values({ customerId, name: n, location: location.trim() }).returning();
+      const [row] = await db.insert(projects).values({ customerId, name: n, location: cleanName(location), notes: notes.trim() }).returning();
       return row;
     },
 
-    async updateProjectLocation(id: string, location: string) {
-      const [row] = await db.update(projects).set({ location: location.trim() }).where(eq(projects.id, id)).returning();
+    async updateProject(id: string, patch: { name?: string; location?: string; notes?: string; active?: boolean }) {
+      const set: Record<string, unknown> = {};
+      if (patch.location !== undefined) set.location = cleanName(patch.location);
+      if (patch.notes !== undefined) set.notes = patch.notes.trim();
+      if (patch.active !== undefined) set.active = patch.active;
+      if (patch.name !== undefined) {
+        const n = cleanName(patch.name);
+        if (!n) throw new AppError(422, 'اسم المشروع مطلوب');
+        const p = await db.query.projects.findFirst({ where: eq(projects.id, id) });
+        if (!p) throw new AppError(404, 'المشروع غير موجود');
+        const siblings = await db.select().from(projects).where(eq(projects.customerId, p.customerId));
+        const twin = siblings.find((s) => s.id !== id && nameKey(s.name) === nameKey(n));
+        if (twin) throw new AppError(409, `يوجد مشروع بنفس الاسم «${twin.name}» لنفس العميل`);
+        set.name = n;
+      }
+      const [row] = await db.update(projects).set(set).where(eq(projects.id, id)).returning();
       if (!row) throw new AppError(404, 'المشروع غير موجود');
       return row;
     },
@@ -155,6 +177,24 @@ export function createService(db: Db) {
         result = result.slice((page - 1) * pageSize, page * pageSize);
       }
       return { rows: result, total: resultTotal, page, pageSize };
+    },
+
+    /** Every supply order of one customer with its computed totals (for the customer profile). */
+    async ordersForCustomer(customerId: string) {
+      const rows = await db.select().from(supplyOrders).where(eq(supplyOrders.customerId, customerId))
+        .orderBy(desc(supplyOrders.orderDate), desc(supplyOrders.serialNo));
+      const [pol, names, mv] = await Promise.all([policy(), itemNames(), loadMovements(rows.map((r) => r.id))]);
+      return rows.map((r) => {
+        const lines = mv.lines.filter((l) => l.orderId === r.id);
+        const dels = mv.dels.filter((d) => d.orderId === r.id);
+        const invs = mv.invs.filter((i) => i.orderId === r.id);
+        const status = computeOrderStatus(lines, dels, invs, withBasis(pol, r), names);
+        return {
+          order: r, lineCount: lines.length, summary: summarize(status),
+          deliveries: dels.map((d) => ({ id: d.id, serialNo: d.serialNo, itemId: d.itemId, deliveryDate: d.deliveryDate, qty: d.qty, unitPrice: d.unitPrice, permitNo: d.permitNo })),
+          invoices: invs.map((i) => ({ id: i.id, itemId: i.itemId, qty: i.qty, amount: i.amount, invoiceRef: i.invoiceRef, createdAt: i.createdAt })),
+        };
+      });
     },
 
     /** Indicators shown above the screen, computed over all open orders. */
