@@ -60,6 +60,7 @@ export function buildApp(db: Db, opts: { logger?: boolean } = {}) {
       orderDate: isoDate, customerId: z.string().uuid(), projectId: z.string().uuid(),
       customerRef: z.string().optional(), statement: z.string().optional(), notes: z.string().optional(),
       lines: z.array(lineSchema).default([]),
+      pricesIncludeVat: z.boolean().optional(), vatBp: z.number().int().min(0).max(10000).optional(),
     }).parse(req.body);
     reply.status(201);
     return svc.createOrder(b);
@@ -69,6 +70,7 @@ export function buildApp(db: Db, opts: { logger?: boolean } = {}) {
     const b = z.object({
       orderDate: isoDate.optional(), customerRef: z.string().optional(), statement: z.string().optional(),
       notes: z.string().optional(), closed: z.boolean().optional(),
+      pricesIncludeVat: z.boolean().optional(), vatBp: z.number().int().min(0).max(10000).optional(),
     }).parse(req.body);
     return svc.updateOrder(id, b);
   });

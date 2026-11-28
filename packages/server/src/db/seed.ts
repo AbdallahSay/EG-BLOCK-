@@ -18,6 +18,8 @@ export async function seedBase(url?: string) {
   const { db, sql } = createDb(url);
   await db.insert(items).values(BASE_ITEMS).onConflictDoNothing();
   await db.insert(settings).values({ key: 'unbilled_alert_bp', value: '3000' }).onConflictDoNothing();
+  // General Egyptian VAT rate; the rate per product is to be confirmed with the accountant.
+  await db.insert(settings).values({ key: 'default_vat_bp', value: '1400' }).onConflictDoNothing();
   await sql.end();
 }
 

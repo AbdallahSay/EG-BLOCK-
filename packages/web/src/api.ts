@@ -12,7 +12,7 @@ export interface Summary {
 export interface OrderRow {
   id: string; serialNo: number; orderDate: string; customerId: string; customerName: string;
   projectId: string; projectName: string; location: string; customerRef: string; statement: string;
-  notes: string; closed: boolean; lineCount: number; summary: Summary;
+  notes: string; closed: boolean; pricesIncludeVat: boolean; vatBp: number; lineCount: number; summary: Summary;
 }
 export interface OrderLine { id: string; orderId: string; itemId: string; qty: number; unitPrice: number; deliveryCount: number }
 export interface LineStatus {
@@ -59,7 +59,7 @@ export const api = {
       'GET', `/api/supply-orders?${new URLSearchParams({ q, filter, page: String(page), pageSize: '200' })}`),
   kpis: () => req<Kpis>('GET', '/api/supply-orders/kpis'),
   getOrder: (id: string) => req<OrderDetail>('GET', `/api/supply-orders/${id}`),
-  createOrder: (b: { orderDate: string; customerId: string; projectId: string; customerRef: string; statement: string; notes: string }) =>
+  createOrder: (b: { orderDate: string; customerId: string; projectId: string; customerRef: string; statement: string; notes: string; pricesIncludeVat: boolean }) =>
     req<{ id: string }>('POST', '/api/supply-orders', { ...b, lines: [] }),
   updateOrder: (id: string, b: Record<string, unknown>) => req('PATCH', `/api/supply-orders/${id}`, b),
   addLine: (id: string, b: { itemId: string; qty: string; unitPrice: string }) => req('POST', `/api/supply-orders/${id}/lines`, b),

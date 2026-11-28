@@ -55,6 +55,17 @@ export function lineValue(qty: QtyMilli, unitPrice: Piasters): Piasters {
   return Number(divRound(BigInt(qty) * BigInt(unitPrice), 1000n));
 }
 
+/**
+ * Removes VAT from a tax-inclusive amount: gross × 10000 / (10000 + vatBp), rounded to the piaster.
+ * vatBp is the VAT rate in basis points (14% = 1400).
+ */
+export function netOfVat(gross: Piasters, vatBp: number): Piasters {
+  assertInt(gross, 'gross');
+  assertInt(vatBp, 'vatBp');
+  if (vatBp < 0) throw new RangeError('vatBp must not be negative');
+  return Number(divRound(BigInt(gross) * 10000n, BigInt(10000 + vatBp)));
+}
+
 /** ratio = part / whole expressed in basis points (1% = 100 bp), rounded. */
 export function ratioBp(part: number, whole: number): number {
   if (whole === 0) return 0;

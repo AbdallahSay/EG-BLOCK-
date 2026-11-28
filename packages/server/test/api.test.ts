@@ -99,4 +99,22 @@ describe('supply order API', () => {
     const search = (await app.inject({ url: `/api/supply-orders?q=${encodeURIComponent('مدينتي')}` })).json();
     expect(search.total).toBe(1);
   });
+
+  it('computes values before VAT for an order priced including VAT', async () => {
+    const res = await app.inject({
+      method: 'POST', url: '/api/supply-orders',
+      payload: { orderDate: '2026-11-28', customerId, projectId, pricesIncludeVat: true, lines: [{ itemId: itemA, qty: '100', unitPrice: '3420' }] },
+    });
+    const id = res.json().id;
+    expect(res.json().vatBp).toBe(1400);
+    await app.inject({ method: 'POST', url: '/api/deliveries', payload: { orderId: id, itemId: itemA, deliveryDate: '2026-11-28', qty: '30', unitPrice: '3420' } });
+    const d = (await app.inject({ url: `/api/supply-orders/${id}` })).json();
+    expect(d.status.orderedValue).toBe(30_000_000);
+    expect(d.status.deliveredValue).toBe(9_000_000);
+    expect(d.status.unbilledBp).toBe(3000);
+    expect(d.status.alerts[0].code).toBe('UNBILLED_THRESHOLD');
+    await app.inject({ method: 'PATCH', url: `/api/supply-orders/${id}`, payload: { pricesIncludeVat: false } });
+    const d2 = (await app.inject({ url: `/api/supply-orders/${id}` })).json();
+    expect(d2.status.orderedValue).toBe(34_200_000);
+  });
 });

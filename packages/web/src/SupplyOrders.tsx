@@ -41,6 +41,7 @@ const COLS: Col[] = [
   { key: 'project', text: (r) => r.projectName },
   { key: 'location', text: (r) => r.location },
   { key: 'ref', text: (r) => r.customerRef },
+  { key: 'vat', text: (r) => (r.pricesIncludeVat ? 'شامل' : 'بدون') },
   { key: 'ordered', text: (r) => formatMoney(r.summary.orderedValue), num: (r) => r.summary.orderedValue },
   { key: 'delivered', text: (r) => formatMoney(r.summary.deliveredValue), num: (r) => r.summary.deliveredValue },
   { key: 'invoiced', text: (r) => formatMoney(r.summary.invoicedValue), num: (r) => r.summary.invoicedValue },
@@ -80,7 +81,7 @@ const FILTERS: [Filter, string][] = [['all', 'الكل'], ['open', 'مفتوحة
 
 const emptyOrderDraft = (today: string) => ({
   orderDate: today, customerId: null as string | null, projectId: null as string | null,
-  location: '', customerRef: '', statement: '', notes: '',
+  location: '', customerRef: '', statement: '', notes: '', pricesIncludeVat: false,
 });
 
 export function SupplyOrders() {
@@ -147,6 +148,7 @@ export function SupplyOrders() {
       const created = await api.createOrder({
         orderDate: draft.orderDate, customerId: draft.customerId, projectId: draft.projectId,
         customerRef: draft.customerRef, statement: draft.statement, notes: draft.notes,
+        pricesIncludeVat: draft.pricesIncludeVat,
       });
       setDraft(emptyOrderDraft(today));
       setEntryKey((k) => k + 1);
@@ -243,7 +245,7 @@ export function SupplyOrders() {
           <thead>
             <tr>
               <th className="w-no">رقم</th><th className="w-date">التاريخ</th><th>العميل</th><th>المشروع</th><th>المكان</th>
-              <th className="w-ref">رقم أمر العميل</th><th className="w-money">قيمة الأمر</th><th className="w-money">المورد</th>
+              <th className="w-ref">رقم أمر العميل</th><th className="w-vat" title="أسعار هذا الأمر شاملة الضريبة؟ كل القيم تُحسب قبل الضريبة">السعر شامل الضريبة؟</th><th className="w-money">قيمة الأمر (قبل الضريبة)</th><th className="w-money">المورد</th>
               <th className="w-money">المفوتر</th><th className="w-money">غير المفوتر</th><th className="w-pct">% غير المفوتر</th>
               <th className="w-money">المتبقي</th><th className="w-mark"> </th><th>البيان</th><th>ملاحظات</th>
             </tr>
@@ -268,6 +270,9 @@ export function SupplyOrders() {
               <td><Cell value={draft.location} placeholder="المكان" title="يُحفظ مع المشروع"
                 onChange={(v) => setDraft((d) => ({ ...d, location: v }))} onEnter={saveOrder} /></td>
               <td><Cell value={draft.customerRef} onChange={(v) => setDraft((d) => ({ ...d, customerRef: v }))} onEnter={saveOrder} /></td>
+              <td className="c"><input type="checkbox" className="vat" checked={draft.pricesIncludeVat}
+                onChange={(e) => setDraft((d) => ({ ...d, pricesIncludeVat: e.target.checked }))}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void saveOrder(); } }} /></td>
               <td className="ro" colSpan={6}><span className="muted">تظهر القيم بعد إضافة الأصناف</span></td>
               <td className="ro" />
               <td><Cell value={draft.statement} placeholder="البيان" onChange={(v) => setDraft((d) => ({ ...d, statement: v }))} onEnter={saveOrder} /></td>
@@ -284,6 +289,8 @@ export function SupplyOrders() {
                   <td className="ro">{r.projectName}</td>
                   <td className="ro">{r.location}</td>
                   <td><Cell value={r.customerRef} onCommit={(v) => patchOrder(r.id, { customerRef: v })} /></td>
+                  <td className="c"><input type="checkbox" className="vat" checked={r.pricesIncludeVat}
+                    title={`نسبة الضريبة ${formatBp(r.vatBp)}`} onChange={(e) => patchOrder(r.id, { pricesIncludeVat: e.target.checked })} /></td>
                   <td className="ro num">{formatMoney(s.orderedValue)}</td>
                   <td className="ro num">{formatMoney(s.deliveredValue)}</td>
                   <td className="ro num">{formatMoney(s.invoicedValue)}</td>
@@ -299,7 +306,7 @@ export function SupplyOrders() {
           </tbody>
           <tfoot>
             <tr>
-              <td colSpan={6}>الإجمالي ({activeColF ? `${shown.length} من ${total}` : total} أمر){pageCount > 1 ? ` — صفحة ${page} من ${pageCount}` : ''}
+              <td colSpan={7}>الإجمالي ({activeColF ? `${shown.length} من ${total}` : total} أمر){pageCount > 1 ? ` — صفحة ${page} من ${pageCount}` : ''}
                 {activeColF && <button className="clearf" onClick={() => setColF({})}>مسح الفلاتر</button>}</td>
               <td className="num">{formatMoney(totals.ordered)}</td><td className="num">{formatMoney(totals.delivered)}</td>
               <td className="num">{formatMoney(totals.invoiced)}</td><td className="num">{formatMoney(totals.unbilled)}</td>
@@ -326,6 +333,7 @@ export function SupplyOrders() {
               <b>أمر رقم {selRow.serialNo}</b>
               <span>{selRow.customerName} — {selRow.projectName}{selRow.location ? ` (${selRow.location})` : ''}</span>
               <span className="muted">{formatArabicDate(selRow.orderDate)}</span>
+              <span className="muted">{selRow.pricesIncludeVat ? `الأسعار شاملة ضريبة ${formatBp(selRow.vatBp)} — القيم محسوبة قبل الضريبة` : 'الأسعار قبل الضريبة'}</span>
               <span className="spacer" />
               <label className="closer">
                 <input type="checkbox" checked={selRow.closed} onChange={(e) => patchOrder(selRow.id, { closed: e.target.checked })} /> الأمر مغلق

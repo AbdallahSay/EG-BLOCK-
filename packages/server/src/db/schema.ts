@@ -47,6 +47,10 @@ export const supplyOrders = pgTable('supply_orders', {
   statement: text('statement').notNull().default(''),
   notes: text('notes').notNull().default(''),
   closed: boolean('closed').notNull().default(false),
+  /** Unit prices on this order include VAT; values are converted to before-VAT for all calculations. */
+  pricesIncludeVat: boolean('prices_include_vat').notNull().default(false),
+  /** VAT rate in basis points (14% = 1400) used when pricesIncludeVat is true. */
+  vatBp: integer('vat_bp').notNull().default(1400),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [

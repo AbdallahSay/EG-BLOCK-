@@ -6,12 +6,15 @@
  *  4. Each delivery is compared with the order price; any difference raises an alert.
  *     The order price itself stays editable.
  *  5. Delivering more than ordered, or an item outside the order, raises an alert.
+ *  6. Prices may be entered including or excluding VAT (per order). All values,
+ *     including the unbilled ratio, are computed before VAT; invoiced amounts are
+ *     always recorded before VAT.
  *  All alerts are warnings only: nothing is blocked and no reason is mandatory
  *  (a reason can still be recorded).
  *
  * All amounts are integers (see money.ts). The functions here are pure.
  */
-import { lineValue, ratioBp, sum, formatQty, formatMoney, formatBp, type Piasters, type QtyMilli } from './money';
+import { lineValue, netOfVat, ratioBp, sum, formatQty, formatMoney, formatBp, type Piasters, type QtyMilli } from './money';
 
 export interface OrderLineInput {
   itemId: string;
@@ -36,6 +39,10 @@ export interface InvoiceInput {
 export interface SupplyOrderPolicy {
   /** Unbilled-value alert threshold in basis points of order value (3000 = 30%). */
   unbilledAlertBp: number;
+  /** True when the order's unit prices include VAT. */
+  pricesIncludeVat?: boolean;
+  /** VAT rate in basis points used to remove VAT when pricesIncludeVat is true. */
+  vatBp?: number;
 }
 
 export const DEFAULT_POLICY: SupplyOrderPolicy = { unbilledAlertBp: 3000 };
@@ -124,6 +131,8 @@ export function computeOrderStatus(
   policy: SupplyOrderPolicy = DEFAULT_POLICY,
   itemName: (itemId: string) => string = (id) => id,
 ): OrderStatus {
+  const toNet = (gross: number) => (policy.pricesIncludeVat ? netOfVat(gross, policy.vatBp ?? 0) : gross);
+  const value = (qty: number, price: number) => toNet(lineValue(qty, price));
   const dByItem = groupBy(deliveries);
   const iByItem = groupBy(invoices);
   const alerts: Alert[] = [];
@@ -138,7 +147,7 @@ export function computeOrderStatus(
     const orderedQty = line?.qty ?? 0;
     const unitPrice = line?.unitPrice ?? 0;
     const deliveredQty = sum(ds.map((d) => d.qty));
-    const deliveredValue = sum(ds.map((d) => lineValue(d.qty, d.unitPrice)));
+    const deliveredValue = sum(ds.map((d) => value(d.qty, d.unitPrice)));
     const invoicedQty = sum(is.map((i) => i.qty));
     const invoicedValue = sum(is.map((i) => i.amount));
     const remainingQty = Math.max(orderedQty - deliveredQty, 0);
@@ -170,11 +179,11 @@ export function computeOrderStatus(
       });
     }
 
-    const orderedValue = lineValue(orderedQty, unitPrice);
+    const orderedValue = value(orderedQty, unitPrice);
     return {
       itemId, inOrder: !!line, orderedQty, unitPrice, orderedValue,
       deliveredQty, deliveredValue, remainingQty,
-      remainingValue: lineValue(remainingQty, unitPrice),
+      remainingValue: value(remainingQty, unitPrice),
       overQty, invoicedQty, invoicedValue,
       unbilledValue: deliveredValue - invoicedValue,
       priceDiffCount,

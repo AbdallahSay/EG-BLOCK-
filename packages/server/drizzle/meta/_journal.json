@@ -8,6 +8,13 @@
       "when": 1795847569995,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795849814566,
+      "tag": "0001_order_vat_basis",
+      "breakpoints": true
     }
   ]
 }

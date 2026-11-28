@@ -28,6 +28,11 @@ export function createService(db: Db) {
     return row ? { unbilledAlertBp: Number(row.value) } : DEFAULT_POLICY;
   }
 
+  async function defaultVatBp(): Promise<number> {
+    const row = await db.query.settings.findFirst({ where: eq(settings.key, 'default_vat_bp') });
+    return row ? Number(row.value) : 1400;
+  }
+
   async function itemNames(): Promise<(id: string) => string> {
     const rows = await db.select({ id: items.id, name: items.name }).from(items);
     const m = new Map(rows.map((r) => [r.id, r.name]));
@@ -45,9 +50,18 @@ export function createService(db: Db) {
     return { lines, dels, invs };
   }
 
-  async function statusOf(orderId: string, extra?: { pol?: SupplyOrderPolicy; names?: (id: string) => string }) {
-    const { lines, dels, invs } = await loadMovements([orderId]);
-    const status = computeOrderStatus(lines, dels, invs, extra?.pol ?? (await policy()), extra?.names ?? (await itemNames()));
+  const withBasis = (pol: SupplyOrderPolicy, o: { pricesIncludeVat: boolean; vatBp: number }): SupplyOrderPolicy =>
+    ({ ...pol, pricesIncludeVat: o.pricesIncludeVat, vatBp: o.vatBp });
+
+  async function orderBasis(orderId: string) {
+    const o = await db.query.supplyOrders.findFirst({ where: eq(supplyOrders.id, orderId) });
+    if (!o) throw new AppError(404, 'أمر التوريد غير موجود');
+    return o;
+  }
+
+  async function statusOf(orderId: string) {
+    const [o, pol, names, { lines, dels, invs }] = await Promise.all([orderBasis(orderId), policy(), itemNames(), loadMovements([orderId])]);
+    const status = computeOrderStatus(lines, dels, invs, withBasis(pol, o), names);
     return { lines, dels, invs, status };
   }
 
@@ -108,6 +122,7 @@ export function createService(db: Db) {
           projectId: supplyOrders.projectId, projectName: projects.name, location: projects.location,
           customerRef: supplyOrders.customerRef, statement: supplyOrders.statement, notes: supplyOrders.notes,
           closed: supplyOrders.closed,
+          pricesIncludeVat: supplyOrders.pricesIncludeVat, vatBp: supplyOrders.vatBp,
         })
         .from(supplyOrders)
         .innerJoin(customers, eq(customers.id, supplyOrders.customerId))
@@ -129,7 +144,7 @@ export function createService(db: Db) {
           mv.lines.filter((l) => l.orderId === r.id),
           mv.dels.filter((d) => d.orderId === r.id),
           mv.invs.filter((i) => i.orderId === r.id),
-          pol, names,
+          withBasis(pol, r), names,
         );
         return { ...r, lineCount: mv.lines.filter((l) => l.orderId === r.id).length, summary: summarize(status) };
       });
@@ -144,13 +159,16 @@ export function createService(db: Db) {
 
     /** Indicators shown above the screen, computed over all open orders. */
     async kpis() {
-      const open = await db.select({ id: supplyOrders.id }).from(supplyOrders).where(eq(supplyOrders.closed, false));
+      const open = await db.select({ id: supplyOrders.id, pricesIncludeVat: supplyOrders.pricesIncludeVat, vatBp: supplyOrders.vatBp })
+        .from(supplyOrders).where(eq(supplyOrders.closed, false));
       const ids = open.map((o) => o.id);
       const [pol, names, mv] = await Promise.all([policy(), itemNames(), loadMovements(ids)]);
       const k = { openOrders: ids.length, orderedValue: 0, deliveredValue: 0, remainingValue: 0, unbilledValue: 0, alertOrders: 0, unbilledOrders: 0 };
-      for (const id of ids) {
+      for (const o of open) {
+        const id = o.id;
         const s = computeOrderStatus(
-          mv.lines.filter((l) => l.orderId === id), mv.dels.filter((d) => d.orderId === id), mv.invs.filter((i) => i.orderId === id), pol, names);
+          mv.lines.filter((l) => l.orderId === id), mv.dels.filter((d) => d.orderId === id), mv.invs.filter((i) => i.orderId === id),
+          withBasis(pol, o), names);
         k.orderedValue += s.orderedValue; k.deliveredValue += s.deliveredValue;
         k.remainingValue += s.remainingValue; k.unbilledValue += s.unbilledValue;
         if (s.alerts.length) k.alertOrders += 1;
@@ -178,6 +196,7 @@ export function createService(db: Db) {
     async createOrder(input: {
       orderDate: string; customerId: string; projectId: string;
       customerRef?: string; statement?: string; notes?: string; lines: LineIn[];
+      pricesIncludeVat?: boolean; vatBp?: number;
     }) {
       const project = await db.query.projects.findFirst({ where: eq(projects.id, input.projectId) });
       if (!project || project.customerId !== input.customerId) throw new AppError(422, 'المشروع لا يخص هذا العميل');
@@ -188,6 +207,7 @@ export function createService(db: Db) {
         const [order] = await tx.insert(supplyOrders).values({
           orderDate: input.orderDate, customerId: input.customerId, projectId: input.projectId,
           customerRef: input.customerRef?.trim() ?? '', statement: input.statement?.trim() ?? '', notes: input.notes?.trim() ?? '',
+          pricesIncludeVat: input.pricesIncludeVat ?? false, vatBp: input.vatBp ?? (await defaultVatBp()),
         }).returning();
         if (lines.length) {
           await tx.insert(supplyOrderLines).values(lines.map((l, i) => ({ ...l, orderId: order.id, position: i })));
@@ -196,7 +216,7 @@ export function createService(db: Db) {
       });
     },
 
-    async updateOrder(id: string, patch: Partial<{ orderDate: string; customerRef: string; statement: string; notes: string; closed: boolean }>) {
+    async updateOrder(id: string, patch: Partial<{ orderDate: string; customerRef: string; statement: string; notes: string; closed: boolean; pricesIncludeVat: boolean; vatBp: number }>) {
       const [row] = await db.update(supplyOrders).set({ ...patch, updatedAt: new Date() }).where(eq(supplyOrders.id, id)).returning();
       if (!row) throw new AppError(404, 'أمر التوريد غير موجود');
       return row;
@@ -251,8 +271,8 @@ export function createService(db: Db) {
       const qty = parseQty(input.qty);
       const unitPrice = parseMoney(input.unitPrice);
       if (qty === null || qty <= 0 || unitPrice === null) throw new AppError(422, 'الكمية أو السعر غير صحيح');
-      const [pol, names, { lines, dels, invs }] = await Promise.all([policy(), itemNames(), loadMovements([orderId])]);
-      const result = checkDelivery(lines, dels, invs, { itemId: input.itemId, qty, unitPrice }, pol, names);
+      const [o, pol, names, { lines, dels, invs }] = await Promise.all([orderBasis(orderId), policy(), itemNames(), loadMovements([orderId])]);
+      const result = checkDelivery(lines, dels, invs, { itemId: input.itemId, qty, unitPrice }, withBasis(pol, o), names);
       return { alerts: result.alerts, reasonRequired: result.reasonRequired, after: summarize(result.after) };
     },
 

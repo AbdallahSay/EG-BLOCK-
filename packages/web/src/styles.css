@@ -103,3 +103,5 @@ body { margin: 0; background: var(--bg); }
 .kpi.warn { background: var(--warn-bg); border-color: var(--warn-line); }
 .kpi.warn .kpi-value { color: var(--neg); }
 .clearf { margin-inline-start: 8px; font: inherit; font-size: 12px; border: 1px solid var(--line-strong); background: var(--surface); border-radius: 4px; cursor: pointer; color: var(--primary); }
+.w-vat { width: 72px; white-space: normal !important; line-height: 1.2; font-size: 12px !important; }
+input.vat { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; }
