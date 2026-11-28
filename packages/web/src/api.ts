@@ -1,8 +1,8 @@
-import type { Alert } from '@egblock/engine';
+import type { Alert, PriceUnit, Rollup } from '@egblock/engine';
 
-export interface Customer { id: string; name: string }
-export interface Project { id: string; customerId: string; name: string; location: string }
-export interface Item { id: string; code: string; name: string; priceUnit: 'thousand_pieces' | 'm2'; piecesPerPallet: number | null }
+export interface Customer { id: string; name: string; phone1: string | null; phone2: string | null; rep: string; notes: string; active: boolean }
+export interface Project { id: string; customerId: string; name: string; location: string; notes: string; active: boolean }
+export interface Item { id: string; code: string; name: string; priceUnit: PriceUnit; groupName: string; piecesPerPallet: number | null }
 export interface Lookups { customers: Customer[]; projects: Project[]; items: Item[]; policy: { unbilledAlertBp: number } }
 
 export interface Summary {
@@ -32,6 +32,33 @@ export interface Kpis {
   unbilledValue: number; alertOrders: number; unbilledOrders: number; unbilledAlertBp: number;
 }
 
+export type CodeKind = 'customer' | 'item' | 'supplier' | 'cash' | 'account' | 'rep' | 'place' | 'driver';
+export interface CodeRow {
+  id: string; kind: CodeKind; code: string; name: string; groupName: string;
+  phone1: string | null; phone2: string | null; rep: string; notes: string; active: boolean;
+  priceUnit?: PriceUnit; piecesPerPallet?: number | null; uses: number;
+}
+export interface DupGroup { kind: 'same' | 'similar'; key: string; codes: CodeRow[] }
+export interface KindSummary { total: number; active: number; duplicateGroups: number; similarGroups: number; missingPhone?: number }
+export interface CodesMeta { kinds: { kind: CodeKind; label: string }[]; groupChoices: Partial<Record<CodeKind, string[]>>; summary: Record<CodeKind, KindSummary> }
+
+export interface Contact { id: string; customerId: string; projectId: string | null; name: string; role: string; phone: string; notes: string }
+export interface ProfileOrder {
+  order: { id: string; serialNo: number; orderDate: string; projectId: string; customerRef: string; statement: string; notes: string; closed: boolean; pricesIncludeVat: boolean; vatBp: number };
+  lineCount: number; summary: Summary;
+  deliveries: { id: string; serialNo: number; itemId: string; deliveryDate: string; qty: number; unitPrice: number; permitNo: string | null }[];
+  invoices: { id: string; itemId: string; qty: number; amount: number; invoiceRef: string; createdAt: string }[];
+}
+export interface ProfileProject extends Project {
+  totals: Rollup; deliveryCount: number; lastDelivery: string | null; alerts: (Alert & { orderSerial: number })[];
+}
+export interface Profile {
+  customer: Customer;
+  totals: Rollup & { projects: number; activeProjects: number };
+  lastDelivery: string | null;
+  projects: ProfileProject[]; contacts: Contact[]; orders: ProfileOrder[];
+}
+
 export class ApiError extends Error {
   constructor(public status: number, message: string, public details?: unknown) { super(message); }
 }
@@ -54,6 +81,18 @@ export const api = {
   createProject: (customerId: string, name: string, location: string) =>
     req<Project>('POST', '/api/projects', { customerId, name, location }),
   updateProject: (id: string, location: string) => req<Project>('PATCH', `/api/projects/${id}`, { location }),
+  patchProject: (id: string, b: Partial<Pick<Project, 'name' | 'location' | 'notes' | 'active'>>) => req<Project>('PATCH', `/api/projects/${id}`, b),
+  createProjectFull: (customerId: string, name: string, location: string, notes: string) =>
+    req<Project>('POST', '/api/projects', { customerId, name, location, notes }),
+  codesMeta: () => req<CodesMeta>('GET', '/api/codes'),
+  listCodes: (kind: CodeKind) => req<{ rows: CodeRow[]; groups: DupGroup[] }>('GET', `/api/codes/${kind}`),
+  createCode: (kind: CodeKind, b: Record<string, unknown>) => req<{ id: string }>('POST', `/api/codes/${kind}`, b),
+  updateCode: (kind: CodeKind, id: string, b: Record<string, unknown>) => req('PATCH', `/api/codes/${kind}/${id}`, b),
+  mergeCodes: (kind: CodeKind, fromId: string, intoId: string) => req('POST', `/api/codes/${kind}/merge`, { fromId, intoId }),
+  profile: (id: string) => req<Profile>('GET', `/api/customers/${id}/profile`),
+  addContact: (customerId: string, b: Partial<Contact>) => req<Contact>('POST', `/api/customers/${customerId}/contacts`, b),
+  updateContact: (id: string, b: Partial<Contact>) => req<Contact>('PATCH', `/api/contacts/${id}`, b),
+  deleteContact: (id: string) => req('DELETE', `/api/contacts/${id}`),
   listOrders: (q: string, filter: string, page = 1) =>
     req<{ rows: OrderRow[]; total: number; page: number; pageSize: number }>(
       'GET', `/api/supply-orders?${new URLSearchParams({ q, filter, page: String(page), pageSize: '200' })}`),
