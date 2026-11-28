@@ -3,7 +3,8 @@ import { PRICE_UNITS, UNIT_LABELS } from '@egblock/engine';
 import { api, ApiError, type CodeKind, type CodeRow, type CodesMeta, type DupGroup } from './api';
 import { Cell } from './grid/Cell';
 import { focusFirst } from './grid/nav';
-import { Mark, passes, KpiTiles, FilterRow, type Tile } from './ui';
+import { Mark, passes, KpiTiles, FilterRow, type Tile } from './ui/common';
+import { ZoomControl } from './ui/Zoom';
 
 type Field = 'code' | 'name' | 'groupName' | 'rep' | 'phone1' | 'phone2' | 'priceUnit' | 'piecesPerPallet' | 'notes';
 interface Col { key: Field; label: string; cls?: string; select?: 'unit' | 'group'; num?: boolean; placeholder?: string }
@@ -157,6 +158,7 @@ export function CodesSheet({ kindArg }: { kindArg: string }) {
       <header className="topbar">
         <h1 className="title">شيت الأكواد</h1>
         <span className="muted">إضافة وتصحيح أي اسم يُستخدم في النظام. الاسم المكرر بمسافة أو بشكل حرف مختلف لا يُضاف مرتين.</span>
+        <ZoomControl />
       </header>
       <KpiTiles tiles={tiles} />
       {msg && <div className={'msg ' + msg.kind} onClick={() => setMsg(null)}>{msg.text}</div>}

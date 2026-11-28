@@ -1,5 +1,5 @@
 import { parseMoney, type Alert } from '@egblock/engine';
-import { matches } from './text';
+import { matches } from '../text';
 
 export const todayIso = () => {
   const d = new Date();

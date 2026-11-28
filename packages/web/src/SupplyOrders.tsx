@@ -5,7 +5,8 @@ import { Cell } from './grid/Cell';
 import { DateCell } from './grid/DateCell';
 import { Combo } from './grid/Combo';
 import { focusFirst } from './grid/nav';
-import { todayIso, Mark, passes } from './ui';
+import { todayIso, Mark, passes } from './ui/common';
+import { ZoomControl } from './ui/Zoom';
 
 const unitLabel = (i?: Item) => (i ? UNIT_LABELS[i.priceUnit] : '');
 const qtyIn = (milli: number) => formatQty(milli).replace(/,/g, '');
@@ -212,6 +213,7 @@ export function SupplyOrders({ initialOrderId = null }: { initialOrderId?: strin
             <button key={f} className={filter === f ? 'on' : ''} onClick={() => { setFilter(f); setPage(1); }}>{label}</button>
           ))}
         </nav>
+        <ZoomControl />
       </header>
 
       <KpiBar k={kpis} />

@@ -4,7 +4,8 @@ import { api, ApiError, type Profile, type ProfileProject, type Lookups, type Co
 import { Cell } from './grid/Cell';
 import { Combo } from './grid/Combo';
 import { focusFirst } from './grid/nav';
-import { Mark, passes, KpiTiles, FilterRow, type Tile } from './ui';
+import { Mark, passes, KpiTiles, FilterRow, type Tile } from './ui/common';
+import { ZoomControl } from './ui/Zoom';
 
 type PCol = { key: string; text: (p: ProfileProject) => string; num?: (p: ProfileProject) => number };
 const PCOLS: PCol[] = [
@@ -92,6 +93,7 @@ export function CustomerProfile({ customerId }: { customerId: string | null }) {
       <h1 className="title">بروفايل العميل</h1>
       <Combo value={customerId} options={customerOpts} placeholder="اكتب أول حروف العميل" onSelect={open} onCreate={createCustomer} />
       {prof && <a className="link" href="#/codes/customer">كل العملاء في شيت الأكواد</a>}
+      <ZoomControl />
     </div>
   );
 
